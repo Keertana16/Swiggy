@@ -1,0 +1,321 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  phone        String   @default("+91 98765 43210")
+  isDemo       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile            StudentProfile?
+  budget             Budget?
+  budgetTransactions BudgetTransaction[]
+  cart               Cart?
+  orders             Order[]
+  addresses          Address[]
+  mealPlans          MealPlan[]
+  hostedGroups       GroupMeal[]
+  groupMemberships   GroupMember[]
+  reviews            Review[]
+  favourites         Favourite[]
+}
+
+model StudentProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  collegeName     String   @default("National Institute of Technology")
+  hostelOrArea    String   @default("Hostel Block B, Campus Road")
+  foodPreference  String   @default("BOTH") // VEG | NON_VEG | BOTH
+  allergies       String   @default("[]") // JSON array of strings e.g. ["Peanuts"]
+  defaultLocation String   @default("Hostel Block B, Main Campus")
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Budget {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  dailyLimit     Float    @default(150)
+  breakfastLimit Float    @default(35)
+  lunchLimit     Float    @default(60)
+  dinnerLimit    Float    @default(40)
+  reserveLimit   Float    @default(15)
+  weeklyLimit    Float    @default(1050)
+  monthlyLimit   Float    @default(4500)
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model BudgetTransaction {
+  id          String   @id @default(cuid())
+  userId      String
+  orderId     String?
+  amount      Float
+  mealType    String   @default("LUNCH") // BREAKFAST | LUNCH | SNACK | DINNER
+  category    String   @default("Food Order")
+  description String
+  isVeg       Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+}
+
+model Restaurant {
+  id               String   @id @default(cuid())
+  name             String
+  slug             String   @unique
+  cuisine          String
+  description      String
+  imageUrl         String
+  rating           Float    @default(4.3)
+  deliveryTimeMins Int      @default(25)
+  deliveryFee      Float    @default(20)
+  platformFee      Float    @default(5)
+  packagingFee     Float    @default(5)
+  isVegOnly        Boolean  @default(false)
+  area             String
+  minOrder         Float    @default(40)
+  promoText        String?
+  isFeatured       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  categories MenuCategory[]
+  foodItems  FoodItem[]
+  carts      Cart[]
+  orders     Order[]
+  groupMeals GroupMeal[]
+  reviews    Review[]
+  favourites Favourite[]
+}
+
+model MenuCategory {
+  id           String @id @default(cuid())
+  restaurantId String
+  name         String
+  sortOrder    Int    @default(0)
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  foodItems  FoodItem[]
+}
+
+model FoodItem {
+  id                 String  @id @default(cuid())
+  restaurantId       String
+  categoryId         String
+  name               String
+  description        String
+  imageUrl           String
+  basePrice          Float
+  isVeg              Boolean @default(true)
+  mealSlot           String  @default("ANY") // BREAKFAST | LUNCH | SNACK | DINNER | ANY
+  cuisineTag         String  @default("South Indian")
+  allergens          String  @default("[]") // JSON array
+  calories           Int     @default(350)
+  prepTimeMins       Int     @default(15)
+  rating             Float   @default(4.3)
+  isPopular          Boolean @default(false)
+  customizationsJson String  @default("[]") // JSON array of customization groups
+
+  restaurant     Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category       MenuCategory    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  groupCartItems GroupCartItem[]
+}
+
+model Cart {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  restaurantId String?
+  couponCode   String?
+  updatedAt    DateTime @updatedAt
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  items      CartItem[]
+}
+
+model CartItem {
+  id                 String @id @default(cuid())
+  cartId             String
+  foodItemId         String
+  quantity           Int    @default(1)
+  customizationsJson String @default("[]")
+  unitPrice          Float
+
+  cart     Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  userId          String
+  restaurantId    String
+  addressId       String?
+  addressSnapshot String
+  status          String   @default("ORDER_PLACED") // ORDER_PLACED | RESTAURANT_CONFIRMED | PREPARING | READY_FOR_PICKUP | OUT_FOR_DELIVERY | DELIVERED
+  mealType        String   @default("LUNCH")
+  itemsSubtotal   Float
+  deliveryFee     Float
+  platformFee     Float
+  packagingFee    Float
+  taxes           Float
+  discount        Float    @default(0)
+  totalAmount     Float
+  couponCode      String?
+  paymentMethod   String   @default("UPI_SIMULATED")
+  paymentStatus   String   @default("SIMULATED_PAID")
+  isSimulated     Boolean  @default(true)
+  estimatedMins   Int      @default(25)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant         Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  address            Address?            @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  items              OrderItem[]
+  budgetTransactions BudgetTransaction[]
+}
+
+model OrderItem {
+  id                 String @id @default(cuid())
+  orderId            String
+  foodItemId         String
+  nameSnapshot       String
+  unitPrice          Float
+  quantity           Int
+  customizationsJson String @default("[]")
+  lineTotal          Float
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  foodItem FoodItem @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+}
+
+model Coupon {
+  id               String  @id @default(cuid())
+  code             String  @unique
+  title            String
+  description      String
+  discountType     String  @default("FLAT") // FLAT | PERCENT | FREE_DELIVERY
+  discountValue    Float
+  minOrderAmount   Float   @default(0)
+  maxDiscount      Float   @default(100)
+  isStudentSpecial Boolean @default(true)
+  isActive         Boolean @default(true)
+}
+
+model Address {
+  id          String  @id @default(cuid())
+  userId      String
+  label       String
+  fullAddress String
+  landmark    String  @default("")
+  area        String
+  isDefault   Boolean @default(false)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+}
+
+model MealPlan {
+  id                   String   @id @default(cuid())
+  userId               String
+  title                String
+  dateStr              String
+  dailyBudget          Float
+  alreadySpent         Float    @default(0)
+  foodPreference       String   @default("BOTH")
+  allergies            String   @default("[]")
+  numMeals             Int      @default(3)
+  totalPlanned         Float
+  totalPayableEstimate Float
+  remainingBudget      Float
+  slotsJson            String
+  createdAt            DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GroupMeal {
+  id              String   @id @default(cuid())
+  code            String   @unique
+  name            String
+  hostUserId      String
+  restaurantId    String?
+  totalBudget     Float
+  individualLimit Float
+  status          String   @default("OPEN") // OPEN | ORDERED
+  createdAt       DateTime @default(now())
+
+  host       User            @relation(fields: [hostUserId], references: [id], onDelete: Cascade)
+  restaurant Restaurant?     @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  members    GroupMember[]
+  items      GroupCartItem[]
+}
+
+model GroupMember {
+  id               String   @id @default(cuid())
+  groupMealId      String
+  userId           String?
+  name             String
+  avatarColor      String   @default("#FC8019")
+  individualBudget Float
+  isHost           Boolean  @default(false)
+  joinedAt         DateTime @default(now())
+
+  groupMeal GroupMeal       @relation(fields: [groupMealId], references: [id], onDelete: Cascade)
+  user      User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items     GroupCartItem[]
+}
+
+model GroupCartItem {
+  id                 String @id @default(cuid())
+  groupMealId        String
+  memberId           String
+  foodItemId         String
+  quantity           Int    @default(1)
+  customizationsJson String @default("[]")
+  unitPrice          Float
+
+  groupMeal GroupMeal   @relation(fields: [groupMealId], references: [id], onDelete: Cascade)
+  member    GroupMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  foodItem  FoodItem    @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id           String   @id @default(cuid())
+  userId       String
+  restaurantId String
+  rating       Int
+  comment      String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+}
+
+model Favourite {
+  id           String   @id @default(cuid())
+  userId       String
+  restaurantId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId])
+}
